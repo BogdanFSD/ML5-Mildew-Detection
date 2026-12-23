@@ -1,3 +1,61 @@
+# Cherry leaf classification · What does the model actually learn?
+
+This is a Code Institute coursework project. The original client scenario was fictional. The Streamlit app compares photos, predicts one of two dataset labels and exports a CSV.
+
+**The surprising result is how well the corners work.** A classifier looking only at four small corners scores 97.81% balanced accuracy. The whole photo scores 99.34%. Collection conditions may reveal the label. Some corners can also contain leaf pixels. This check cannot establish which cues the whole-image model uses. There is no independent orchard evaluation.
+
+## Results on other leaves in the same collection
+
+| Input | Accuracy | Balanced accuracy | Balanced accuracy with equal weight per leaf |
+| --- | ---: | ---: | ---: |
+| Mean RGB | 72.81% | 71.05% | 75.24% |
+| Colour and texture in four corners | 97.81% | 97.81% | 95.03% |
+| Colour and texture in the full image | 99.40% | 99.34% | 98.61% |
+
+Balanced accuracy averages the two class recalls. The last column also weights photos inversely by the number of views of each leaf. The full model misclassified 8 of 776 healthy photos and 3 of 1,052 mildew photos.
+
+- The [Code Institute archive](https://www.kaggle.com/datasets/codeinstitute/cherry-leaves) has 4,208 files. Removing 2,361 rotations and flips and 19 named copies leaves 1,828 photos with distinct decoded RGB hashes.
+- All photos match the [PlantVillage leaf map](https://github.com/spMohanty/PlantVillage-Dataset/blob/40789680ba2e6382608dba47b397688fcbd0d04a/leaf_grouping/leaf-map.json). An initial random photo split put views of training leaves in 364 of 366 test positions. I discarded that evaluation.
+- The replacement uses five stratified folds of mapped leaves with seed 42. Each round holds out 21 healthy and 13 mildew leaves. Each photo contributes one prediction from a model that excluded its leaf. The table pools those predictions. The model design was fixed after the pilot and before this grouped evaluation.
+- Training resizes RGB images to 128 × 128. The full model uses channel means, standard deviations and differences from Gaussian blurs with radii 1 and 3. The corner check averages the same statistics over four 16 × 16 patches. Every fold fits its own standardisation and logistic regression.
+- An exploratory check after the corner result re-encoded the original images as JPEG at quality 75 with 4:2:0 subsampling. Pixels changed in 1,506 images. No predicted labels changed under this setting.
+- The app uses a final fit on all 170 mapped leaves. The reported scores come from the five evaluation fits. The app always returns a dataset label, even for an unrelated image. Its scores are unsuitable for diagnosis.
+
+## Run locally
+
+Use Python 3.12.14. Only load a trusted joblib file. To generate your own from the two verified inputs, run the training commands below before starting the app.
+
+~~~sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py --server.address 127.0.0.1
+~~~
+
+## Reproduce the evaluation
+
+~~~sh
+data="$HOME/.cache/ml5-cherry-leaves"
+mkdir -p "$data"
+curl -fLsS https://api.kaggle.com/v1/datasets/download/codeinstitute/cherry-leaves -o "$data/leaves.zip"
+curl -fLsS https://raw.githubusercontent.com/spMohanty/PlantVillage-Dataset/40789680ba2e6382608dba47b397688fcbd0d04a/leaf_grouping/leaf-map.json -o "$data/leaf-map.json"
+python train.py "$data/leaves.zip" "$data/leaf-map.json"
+python -m unittest discover -s tests -v
+~~~
+
+Training checks both SHA-256 digests and rejects missing, ambiguous or inconsistent leaf mappings. It prints a JSON report and replaces `outputs/leaf_model.joblib` with the fitted pipeline, report, fold assignments and package versions. The app reads this file locally. The original TensorFlow notebooks require a separate historical environment.
+
+## Why these checks matter
+
+[PlantVillage's original study](https://doi.org/10.3389/fpls.2016.01419) kept views of a leaf together. A [2026 potato study](https://doi.org/10.3389/fcomp.2026.1946705) examined why visual similarity can fail to recover those identities. A [background-only experiment](https://arxiv.org/abs/2206.04374) motivated the corner check. [Cross-dataset research](https://doi.org/10.3389/fpls.2026.1826962) shows why controlled photos alone cannot establish performance in the field. The next evaluation needs independently labelled cherry photos from other cameras and locations.
+
+## Original coursework
+
+The notebooks, charts and CNN files are preserved for reference. The archived experiments used different splits. Their scores and deployment instructions do not describe the current app.
+
+<details>
+<summary>Historical report and credits</summary>
+
 ![Project look](readme_assets/mock.jpg)
 
 ## Table of Contents
@@ -16,13 +74,13 @@
 
 
 
-## App deployed here [ml5-mildew-detection_herokuapp](https://ml5-mildew-detection.onrender.com/)
+
 
 # Dataset Content
 
 - Dataset consist of 4208 photos of cherry leaves both healthy and infected with [fungus](https://en.wikipedia.org/wiki/Powdery_mildew). Disease that affect wide range of plants however client interested in Cherry Trees mostly. All images taken from Farmy & Foody. Customer is concerned about supplying compromised quality product. 
 - Dataset located at [Kaggle](https://www.kaggle.com/datasets/codeinstitute/cherry-leaves)
-- This project based on fictious story to apply machine learning algorithms to solve problem which later on could be used in real world scenario.
+- This project based on fictional story to apply machine learning algorithms to solve problem which later on could be used in real world scenario.
 
 
 # Business Requirements
@@ -426,11 +484,4 @@ Found this question in [Stack Overflow](https://stackoverflow.com/questions/6229
 
 I want to say Thank you to [Code Institue](https://codeinstitute.net/) and my mentor Rohit Sharma
 
-
-
-
-
-
-
-
-
+</details>
