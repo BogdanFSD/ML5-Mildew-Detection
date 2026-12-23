@@ -80,10 +80,3 @@ def _dataset(path, map_path):
                 pixels[digest] = name
                 images.append(rgb)
             return images, [name.split("/")[1] for name in names], groups
-
-
-import joblib
-
-
-def load_pkl_file(file_path):
-    return joblib.load(filename=file_path)

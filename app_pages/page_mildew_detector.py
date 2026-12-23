@@ -4,9 +4,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageOps
 
-from src.machine_learning.predictive_analysis import (
-    load_model_and_predict, resize_input_image, plot_predictions_probabilities,
-)
+from src.machine_learning.predictive_analysis import _LABELS, _model
 
 
 def _read_image(data):
@@ -30,6 +28,8 @@ def _report_csv(rows):
 
 
 def page_powdery_mildew_detector_body():
+    model = _model()
+    pipeline = model["pipeline"]
     st.subheader("Try a cherry leaf photo")
     st.warning(
         "Coursework demo only. Background and image compression may affect "
@@ -50,12 +50,15 @@ def page_powdery_mildew_detector_body():
                 f"{upload.name} could not be read. Use a still JPEG or PNG up to 16 megapixels."
             )
             continue
+        scores = pipeline.predict_proba([image])[0]
+        label = _LABELS[pipeline.classes_[scores.argmax()]]
         st.image(image, caption=upload.name, width=256)
-        resized = resize_input_image(image, "v1")
-        score, label = load_model_and_predict(resized, "v1")
         st.write(f"Predicted label: **{label}**")
-        plot_predictions_probabilities(score, label)
-        rows.append({"File": upload.name, "Prediction": label})
+        values = {
+            _LABELS[key]: float(score) for key, score in zip(pipeline.classes_, scores)
+        }
+        st.bar_chart(pd.Series(values, name="Model score"), horizontal=True)
+        rows.append({"File": upload.name, "Prediction": label, **values})
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True)
         st.download_button(
