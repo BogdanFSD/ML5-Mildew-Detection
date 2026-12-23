@@ -1,28 +1,25 @@
 import streamlit as st
-import matplotlib.pyplot as plt
+
+from src.machine_learning.predictive_analysis import _model
 
 
 def page_summary_body():
-
-    st.write("### Quick Project Summary")
-
-    st.info(
-        f"**General Information**\n\n"
-        f"Powdery mildew is  fungal disease caused by Podosphaera clandestina in cherry trees."
-        f" First signs may vary epending on plant species like grayish powdery patches, distorted growth twisting leaves etc.\n\n"
-        f" Spores of Mildew spread by wind in warm and dry weather, spores can survive over winter in leaf piles.\n\n"
-        f" First symptom is grayish spots on the upper side of leaves."
-        f"\n As growth continue it could easily spread on neighbour plant \n\n"
-        f" \n\n")
-
+    report = _model()["report"]
+    st.subheader("Can image texture distinguish the two labels?")
+    st.write(
+        "This coursework demo compares healthy and powdery mildew labels "
+        "in the [cherry leaf dataset](https://www.kaggle.com/datasets/codeinstitute/cherry-leaves)."
+    )
+    left, right = st.columns(2)
+    left.metric("Original photos", f"{sum(report['images'].values()):,}")
+    right.metric("Mapped leaves", sum(report["leaves"].values()))
+    corners = report["scores"]["corners"]["balanced_accuracy"]
     st.warning(
-        f"**Project Dataset**\n\n"
-        f"The available dataset contains 2104 healthy leaves and 2104 infected leaves. "
-        f"")
-
-    st.success(
-        f"The project has three business requirements:\n\n"
-        f"1 - Visually differentiate healthy from infected cherry leaf.\n\n"
-        f"2 - Prediction on a given leaf or set of leaves either infected or healthy. \n\n"
-        f"3 - Download a prediction report of the examined leaves."
-        )
+        f"A model using just the four corners scored {corners:.1%} balanced accuracy. "
+        "The setting of the photo may give away the label. "
+        "This demo has not been validated on orchard photos."
+    )
+    st.write(
+        "Compare sample images, try a photo or download results as a CSV. "
+        "Open ML Performance Metrics to see which mistakes the model made."
+    )
