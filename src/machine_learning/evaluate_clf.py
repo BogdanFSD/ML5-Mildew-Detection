@@ -7,10 +7,13 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, confusion_matrix
 from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
+
+from src.machine_learning.predictive_analysis import _features
 
 _SEED = 42
+_DEMO = "full"
 
 
 def _folds(labels, groups):
@@ -74,3 +77,26 @@ def _scores(labels, predictions, groups):
             labels, predictions, labels=np.unique(labels)
         ).tolist(),
     }
+
+
+def _fit(images, labels, groups):
+    labels, groups = np.asarray(labels), np.asarray(groups)
+    folds, assignment = _folds(labels, groups)
+    scores = {}
+    for mode in ("mean", "corners", _DEMO):
+        # Only fixed, per-image arithmetic is shared. Each fold fits its own scaler.
+        transform = FunctionTransformer(_features, kw_args={"mode": mode})
+        features = transform.fit_transform(images)
+        scores[mode] = _evaluate(features, labels, groups, folds)
+        if mode == _DEMO:
+            pipeline = make_pipeline(transform, _classifier().fit(features, labels))
+    report = {
+        "seed": _SEED,
+        "assignment": assignment,
+        "classes": pipeline.classes_.tolist(),
+        "images": dict(Counter(labels.tolist())),
+        "leaves": dict(Counter(dict(zip(groups, labels, strict=True)).values())),
+        "demo": _DEMO,
+        "scores": scores,
+    }
+    return pipeline, report
