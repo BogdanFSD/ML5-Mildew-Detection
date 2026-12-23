@@ -1,14 +1,15 @@
 """Estimate performance on other mapped leaves from the same dataset."""
 
 from collections import Counter
+from io import BytesIO
 
 import numpy as np
+from PIL import Image
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, confusion_matrix
 from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
-
 
 from src.machine_learning.predictive_analysis import _features
 
@@ -34,16 +35,26 @@ def _classifier():
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1500))
 
 
-def _evaluate(features, labels, groups, folds):
+def _recompress(image):
+    buffer = BytesIO()
+    image.save(buffer, format="JPEG", quality=75, subsampling=2)
+    with Image.open(buffer) as decoded:
+        return decoded.convert("RGB")
+
+
+def _evaluate(features, labels, groups, folds, compressed=None):
     predictions = np.empty_like(labels)
     seen = np.zeros(len(labels), dtype=int)
     results = []
+    changed = np.empty_like(labels) if compressed is not None else None
     for fold in np.unique(folds):
         held = folds == fold
         if set(groups[held]) & set(groups[~held]):
             raise ValueError(f"Leaf shared across fold {fold}")
         model = _classifier().fit(features[~held], labels[~held])
         predictions[held] = model.predict(features[held])
+        if compressed is not None:
+            changed[held] = model.predict(compressed[held])
         seen[held] += 1
         results.append(
             {
@@ -61,6 +72,23 @@ def _evaluate(features, labels, groups, folds):
     scores["mean_fold_balanced_accuracy"] = float(
         np.mean([r["balanced_accuracy"] for r in results])
     )
+    if changed is not None:
+        scores["jpeg"] = _scores(labels, changed, groups)
+        scores["jpeg"]["flips"] = {
+            label: {
+                "correct_to_wrong": int(
+                    np.sum(
+                        (labels == label) & (predictions == label) & (changed != label)
+                    )
+                ),
+                "wrong_to_correct": int(
+                    np.sum(
+                        (labels == label) & (predictions != label) & (changed == label)
+                    )
+                ),
+            }
+            for label in np.unique(labels).tolist()
+        }
     return scores
 
 
@@ -87,8 +115,16 @@ def _fit(images, labels, groups):
         # Only fixed, per-image arithmetic is shared. Each fold fits its own scaler.
         transform = FunctionTransformer(_features, kw_args={"mode": mode})
         features = transform.fit_transform(images)
-        scores[mode] = _evaluate(features, labels, groups, folds)
+        compressed = None
         if mode == _DEMO:
+            recompressed = [_recompress(image) for image in images]
+            compressed = transform.transform(recompressed)
+        scores[mode] = _evaluate(features, labels, groups, folds, compressed)
+        if mode == _DEMO:
+            scores[mode]["jpeg"]["images_changed"] = sum(
+                original.tobytes() != jpeg.tobytes()
+                for original, jpeg in zip(images, recompressed, strict=True)
+            )
             pipeline = make_pipeline(transform, _classifier().fit(features, labels))
     report = {
         "seed": _SEED,
