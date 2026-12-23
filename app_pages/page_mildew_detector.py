@@ -3,12 +3,22 @@ from PIL import Image
 import numpy as np
 import pandas as pd
 
-from src.data_management import download_dataframe_as_csv
 from src.machine_learning.predictive_analysis import (
                                                     load_model_and_predict,
                                                     resize_input_image,
                                                     plot_predictions_probabilities
                                                     )
+
+def _report_csv(rows):
+    frame = pd.DataFrame(rows)
+    # Keep uploaded filenames as text when the CSV is opened in a spreadsheet.
+    frame["File"] = frame["File"].map(
+        lambda name: (
+            "'" + name if name.lstrip().startswith(("=", "+", "-", "@")) else name
+        )
+    )
+    return frame.to_csv(index=False).encode("utf-8")
+
 
 def page_powdery_mildew_detector_body():
     st.info(
@@ -26,7 +36,7 @@ def page_powdery_mildew_detector_body():
                                         type='jpeg',accept_multiple_files=True)
    
     if images_buffer is not None:
-        df_report = pd.DataFrame([])
+        rows = []
         for image in images_buffer:
 
             img_pil = (Image.open(image))
@@ -39,10 +49,9 @@ def page_powdery_mildew_detector_body():
             pred_proba, pred_class = load_model_and_predict(resized_img, version=version)
             plot_predictions_probabilities(pred_proba, pred_class)
 
-            df_report = df_report.append({"Name":image.name, 'Result': pred_class },
-                                        ignore_index=True)
-        
-        if not df_report.empty:
-            st.success("Analysis Report")
-            st.table(df_report)
-            st.markdown(download_dataframe_as_csv(df_report), unsafe_allow_html=True)
+            rows.append({"File": image.name, "Prediction": pred_class})
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+        st.download_button(
+            "Download CSV", _report_csv(rows), "leaf-predictions.csv", "text/csv"
+        )
